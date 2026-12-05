@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="防摄盾">
+    <meta name="theme-color" content="#2B2E3E">
+    <title>防摄盾</title>
+    <link id="appleTouchIcon" rel="apple-touch-icon" sizes="180x180">
+    <link id="pageFavicon" rel="icon" type="image/png">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter & Noto Sans SC/TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Thư viện QRCode JS nhẹ -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'PingFang SC', 'PingFang TC', 'Noto Sans SC', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: radial-gradient(circle at 80% 75%, #373B4F 0%, #2B2E3E 45%, #232634 100%);
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Hiệu ứng chuyển mượt cho header thẻ QR */
+        .card-header-transition {
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+
+        /* Chữ chìm SECURITY ở góc dưới bên phải giống ảnh gốc */
+        .security-watermark {
+            position: fixed;
+            bottom: 12%;
+            right: -18px;
+            font-size: 3.1rem;
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            transform: rotate(-30deg);
+            pointer-events: none;
+            user-select: none;
+            z-index: 0;
+            color: rgba(255, 255, 255, 0.045);
+        }
+
+        /* Đảm bảo QR canvas hiển thị sắc nét mật độ cao giống ảnh mẫu */
+        #qrcode img, #qrcode canvas {
+            margin: 0 auto;
+            display: block;
+            width: 100% !important;
+            height: auto !important;
+            max-width: 230px;
+            image-rendering: pixelated;
+        }
+
+        /* Khuyết tròn hai bên rãnh nối header và body thẻ giống vé điện tử */
+        .notch-left, .notch-right {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-radius: 9999px;
+            bottom: -6px;
+            z-index: 10;
+            background-color: #2B2E3E;
+        }
+        .notch-left { left: -6px; }
+        .notch-right { right: -6px; }
+
+        /* Toast thông báo thay cho alert() */
+        @keyframes slideDown {
+            from { opacity: 0; transform: translate(-50%, -14px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+        .toast-show {
+            animation: slideDown 0.22s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start px-4 pt-9 pb-8 relative text-white select-none">
+
+    <!-- Watermark SECURITY nghiêng nền dưới -->
+    <div class="security-watermark">SECURITY</div>
+
+    <!-- Thông báo nổi (Toast) -->
+    <div id="toastBox" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#1E202B]/95 text-white text-xs px-4 py-2 rounded-full shadow-xl border border-white/10 backdrop-blur-md flex items-center gap-2">
+        <span id="toastDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span id="toastText">Thông báo</span>
+    </div>
+
+    <!-- Container chính chuẩn tỉ lệ màn hình iPhone -->
+    <main class="w-full max-w-[368px] z-10 flex flex-col items-center mt-1">
+
+        <!-- Mã nhân viên & Tên (Chạm vào để sửa mã/tên nếu cần, giữ giao diện sạch như ảnh gốc) -->
+        <div class="flex items-center justify-center mb-6">
+            <h1 id="employeeDisplay" onclick="openEditModal()" title="Chạm để chỉnh sửa mã/tên nhân viên" class="text-[19px] font-medium tracking-[0.02em] text-[#F1D5B3] cursor-pointer hover:opacity-85 transition">
+                N2550170(羅文上)
+            </h1>
+        </div>
+
+        <!-- Thẻ QR chính giữa bo góc 10px -->
+        <div class="w-full rounded-[10px] shadow-[0_14px_34px_rgba(0,0,0,0.32)] overflow-hidden bg-white text-gray-800">
+            
+            <!-- Header thẻ cố định trạng thái đã khóa camera màu vàng cam (#E6B43A) -->
+            <div id="cardHeader" class="card-header-transition relative bg-[#E6B43A] py-[17px] px-4 text-center">
+                <p id="headerZhText" class="text-white/95 text-[15px] font-normal tracking-[0.03em]">
+                    将二维码对准扫描器刷码出场
+                </p>
+                <!-- Khuyết tròn hai bên mép tiếp giáp -->
+                <div class="notch-left"></div>
+                <div class="notch-right"></div>
+            </div>
+
+            <!-- Phần thân thẻ màu trắng -->
+            <div class="px-6 pt-5 pb-5 flex flex-col items-center">
+                
+                <!-- Đồng hồ thời gian thực định dạng YYYY-M-D HH:mm:ss -->
+                <div id="liveClock" class="text-[16px] font-semibold text-[#111111] tracking-[0.02em] mb-3.5 tabular-nums">
+                    2026-4-15 11:34:10
+                </div>
+
+                <!-- Khung chứa mã QR động mật độ cao -->
+                <div class="relative p-1 bg-white mb-4 flex items-center justify-center min-h-[230px] min-w-[230px]">
+                    <div id="qrcode"></div>
+                </div>
+
+                <!-- Nút thao tác duy nhất bên dưới mã QR khi đã khóa camera -->
+                <div id="cardActions" class="w-full flex items-center justify-center text-[13.5px] font-normal text-[#555555] mb-5">
+                    <button id="btnRefreshQr" onclick="refreshQRCode()" class="py-1 px-2 hover:text-black active:scale-95 transition cursor-pointer">
+                        刷新二维码
+                    </button>
+                </div>
+
+                <!-- Đồng hồ phía dưới: HH:MM:SS đếm thời gian thực từ 00:00:00 -->
+                <div id="timerDisplay" onclick="handleTimerClick()" title="Chạm để đặt nhanh mốc thời gian" class="text-[17px] font-semibold text-[#27AE60] tracking-[0.04em] tabular-nums cursor-pointer">
+                    00:00:00
+                </div>
+            </div>
+        </div>
+
+        <!-- Đoạn văn bản thông báo phồn thể chuẩn xác từng chữ bên dưới thẻ -->
+        <div class="mt-6 px-1 text-left w-full">
+            <p class="text-[14px] leading-[1.65] text-[#E6C79C] font-normal tracking-[0.01em]">
+                尊敬的員工您好，您已進入訊越涉密區域，出於安全考慮，您的手機攝像頭將被禁止使用，感謝您的配合。
+            </p>
+        </div>
+
+    </main>
+
+    <!-- Modal chỉnh sửa nhanh Mã nhân viên & Tên -->
+    <div id="editModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#282B38] border border-white/15 text-white w-full max-w-xs rounded-2xl p-5 shadow-2xl">
+            <h2 class="text-sm font-semibold mb-1">Chỉnh sửa thông tin</h2>
+            <p class="text-[11px] text-gray-400 mb-3.5">Cập nhật mã nhân viên & họ tên hiển thị</p>
+            
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-[11px] text-gray-300 mb-1">Mã nhân viên</label>
+                    <input id="inputEmpId" type="text" value="N2550170" class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/15 text-sm text-white focus:outline-none focus:border-[#E6B43A]">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-gray-300 mb-1">Họ tên</label>
+                    <input id="inputEmpName" type="text" value="羅文上" class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/15 text-sm text-white focus:outline-none focus:border-[#E6B43A]">
+                </div>
+            </div>
+
+            <div class="mt-4 flex items-center justify-end gap-2">
+                <button onclick="closeEditModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/15 transition">
+                    Hủy
+                </button>
+                <button onclick="saveEmployeeInfo()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#36A853] hover:opacity-90 text-white transition">
+                    Lưu
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal đặt nhanh thời gian HH:MM:SS khi ở trạng thái khóa camera -->
+    <div id="timeModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#282B38] border border-white/15 text-white w-full max-w-xs rounded-2xl p-5 shadow-2xl">
+            <h2 class="text-sm font-semibold mb-1">Đặt thời gian đã vào khu vực</h2>
+            <p class="text-[11px] text-gray-400 mb-3.5">Nhập thời gian hiển thị dạng HH:MM:SS (VD: 03:38:06)</p>
+            
+            <input id="inputCustomTimer" type="text" value="03:38:06" placeholder="03:38:06" class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/15 text-sm text-white text-center font-mono focus:outline-none focus:border-[#E6B43A]">
+
+            <div class="mt-4 flex items-center justify-end gap-2">
+                <button onclick="closeTimeModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/15 transition">
+                    Hủy
+                </button>
+                <button onclick="applyCustomTimer()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#E6B43A] text-gray-950 transition">
+                    Áp dụng
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let empId = 'N2550170';
+        let empName = '羅文上';
+
+        // Mốc thời gian bắt đầu đếm từ 00:00:00 theo thời gian thực ngay khi mở trang
+        let lockedStartTimestamp = Date.now();
+
+        let qrInstance = null;
+        let toastTimeout = null;
+
+        // Khởi tạo khi trang tải xong
+        window.addEventListener('DOMContentLoaded', () => {
+            generateAppIcon();
+            restoreSavedState();
+            updateLiveClock();
+            generateQRCode();
+            renderTimerDisplay();
+
+            // Cập nhật mỗi giây theo thời gian thực
+            setInterval(() => {
+                updateLiveClock();
+                renderTimerDisplay();
+            }, 1000);
+        });
+
+        // Tự động vẽ biểu tượng app "防摄盾" chuẩn nét để iPhone nhận diện làm icon màn hình chính
+        function generateAppIcon() {
+            try {
+                const canvas = document.createElement('canvas');
+                const size = 512;
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+
+                // Nền xanh dương chuẩn app 防摄盾
+                ctx.fillStyle = '#0052FF';
+                ctx.fillRect(0, 0, size, size);
+
+                // Vẽ viền khiên trắng
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 24;
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(256, 72);
+                ctx.lineTo(404, 122);
+                ctx.lineTo(404, 250);
+                ctx.bezierCurveTo(404, 355, 326, 418, 256, 446);
+                ctx.bezierCurveTo(186, 418, 108, 355, 108, 250);
+                ctx.lineTo(108, 122);
+                ctx.closePath();
+                ctx.stroke();
+
+                // Vẽ thân máy ảnh trắng bên trong khiên
+                ctx.fillStyle = '#FFFFFF';
+                const camX = 172, camY = 186, camW = 168, camH = 112, camR = 16;
+                ctx.beginPath();
+                ctx.roundRect(camX, camY, camW, camH, camR);
+                ctx.fill();
+
+                // Phần gù ống ngắm phía trên máy ảnh
+                ctx.beginPath();
+                ctx.moveTo(216, 186);
+                ctx.lineTo(230, 166);
+                ctx.lineTo(282, 166);
+                ctx.lineTo(296, 186);
+                ctx.closePath();
+                ctx.fill();
+
+                // Ống kính tròn xanh dương ở giữa máy ảnh
+                ctx.fillStyle = '#0052FF';
+                ctx.beginPath();
+                ctx.arc(256, 242, 34, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.arc(256, 242, 20, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Đường gạch chéo cấm camera
+                ctx.strokeStyle = '#0052FF';
+                ctx.lineWidth = 22;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(324, 174);
+                ctx.lineTo(188, 310);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 10;
+                ctx.beginPath();
+                ctx.moveTo(324, 174);
+                ctx.lineTo(188, 310);
+                ctx.stroke();
+
+                // Dòng chữ "防摄盾" bên dưới máy ảnh
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = 'bold 46px "PingFang SC", "Noto Sans SC", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('防摄盾', 256, 346);
+
+                const iconDataUrl = canvas.toDataURL('image/png');
+                const appleIcon = document.getElementById('appleTouchIcon');
+                const favicon = document.getElementById('pageFavicon');
+                if (appleIcon) appleIcon.href = iconDataUrl;
+                if (favicon) favicon.href = iconDataUrl;
+            } catch (e) {
+                // Bỏ qua nếu trình duyệt không hỗ trợ canvas
+            }
+        }
+
+        // Khôi phục thông tin nhân viên đã lưu (bộ đếm thời gian luôn bắt đầu từ 00:00:00 khi mở trang)
+        function restoreSavedState() {
+            try {
+                const savedEmpId = localStorage.getItem('mdm_emp_id');
+                const savedEmpName = localStorage.getItem('mdm_emp_name');
+
+                if (savedEmpId && savedEmpName) {
+                    empId = savedEmpId;
+                    empName = savedEmpName;
+                    document.getElementById('employeeDisplay').textContent = `${empId}(${empName})`;
+                }
+            } catch (e) {
+                // Bỏ qua nếu trình duyệt chặn localStorage
+            }
+        }
+
+        // Hiển thị đồng hồ phía dưới thẻ dạng HH:MM:SS chạy từng giây từ 00:00:00
+        function renderTimerDisplay() {
+            const timerEl = document.getElementById('timerDisplay');
+            const pad = (n) => String(n).padStart(2, '0');
+
+            const elapsedSec = Math.max(0, Math.floor((Date.now() - lockedStartTimestamp) / 1000));
+            const hrs = Math.floor(elapsedSec / 3600);
+            const mins = Math.floor((elapsedSec % 3600) / 60);
+            const secs = elapsedSec % 60;
+            timerEl.textContent = `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+        }
+
+        // Định dạng thời gian thực YYYY-M-D HH:mm:ss
+        function updateLiveClock() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = now.getMonth() + 1;
+            const day = now.getDate();
+            const pad = (n) => String(n).padStart(2, '0');
+            const hours = pad(now.getHours());
+            const minutes = pad(now.getMinutes());
+            const seconds = pad(now.getSeconds());
+
+            const clockEl = document.getElementById('liveClock');
+            if (clockEl) {
+                clockEl.textContent = `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+            }
+        }
+
+        // Tạo chuỗi token dài ngẫu nhiên để mã QR đạt mật độ ô vuông dày giống ảnh mẫu
+        function createHighDensityPayload() {
+            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+            let token = '';
+            for (let i = 0; i < 68; i++) {
+                token += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            const safeEmpId = empId.replace(/[^\x20-\x7E]/g, 'ID');
+            return `XY_MDM|${safeEmpId}|OUT|${Date.now()}|${token}`;
+        }
+
+        // Vẽ mã QR sắc nét
+        function generateQRCode() {
+            const qrContainer = document.getElementById('qrcode');
+            if (!qrContainer) return;
+
+            qrContainer.innerHTML = '';
+            const payload = createHighDensityPayload();
+
+            try {
+                qrInstance = new QRCode(qrContainer, {
+                    text: payload,
+                    width: 230,
+                    height: 230,
+                    colorDark: '#000000',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            } catch (err) {
+                console.error('Lỗi tạo mã QR:', err);
+            }
+        }
+
+        // Làm mới mã QR thủ công
+        function refreshQRCode() {
+            generateQRCode();
+        }
+
+        // Modal chỉnh sửa thông tin nhân viên
+        function openEditModal() {
+            document.getElementById('inputEmpId').value = empId;
+            document.getElementById('inputEmpName').value = empName;
+            document.getElementById('editModal').classList.remove('hidden');
+        }
+
+        function closeEditModal() {
+            document.getElementById('editModal').classList.add('hidden');
+        }
+
+        function saveEmployeeInfo() {
+            const newId = document.getElementById('inputEmpId').value.trim();
+            const newName = document.getElementById('inputEmpName').value.trim();
+
+            if (newId && newName) {
+                empId = newId;
+                empName = newName;
+                document.getElementById('employeeDisplay').textContent = `${empId}(${empName})`;
+                try {
+                    localStorage.setItem('mdm_emp_id', empId);
+                    localStorage.setItem('mdm_emp_name', empName);
+                } catch (e) {}
+                generateQRCode();
+                closeEditModal();
+            }
+        }
+
+        // Cho phép chạm vào đồng hồ để chỉnh nhanh mốc thời gian (VD: 03:38:06)
+        function handleTimerClick() {
+            document.getElementById('inputCustomTimer').value = document.getElementById('timerDisplay').textContent;
+            document.getElementById('timeModal').classList.remove('hidden');
+        }
+
+        function closeTimeModal() {
+            document.getElementById('timeModal').classList.add('hidden');
+        }
+
+        function applyCustomTimer() {
+            const val = document.getElementById('inputCustomTimer').value.trim();
+            const parts = val.split(':').map(Number);
+            if (parts.length === 3 && parts.every(n => !isNaN(n) && n >= 0)) {
+                const customElapsedMs = (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000;
+                lockedStartTimestamp = Date.now() - customElapsedMs;
+                renderTimerDisplay();
+                closeTimeModal();
+            }
+        }
+    </script>
+</body>
+</html>
